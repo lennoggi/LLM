@@ -79,6 +79,9 @@ class transformer_t {
         double backward(const std::vector<size_t> &ids,
                         const size_t &start_id_train);
 
+        // Logits are accessed by main()
+        std::vector<double> logits;
+
     private:
         // ***** Internal parameters *****
         size_t nv;
@@ -125,7 +128,6 @@ class transformer_t {
         std::vector<double> xhat1, xhat2, xhat3;
         std::vector<double> sigmas_inv1, sigmas_inv2, sigmas_inv3;
         std::vector<double> ffn_h, ffn_h_prime, ffn_out;
-        std::vector<double> logits;
 
         // ***** Backward workspace *****
         std::vector<double> probs, dx, dz, dA;

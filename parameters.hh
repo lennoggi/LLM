@@ -49,7 +49,7 @@ constexpr inline size_t BPE_MAX_VOCAB_SIZE = 1000;
 /* -------------------------
  * Number of training epochs
  * ------------------------- */
-constexpr inline size_t NEPOCHS = 1000;
+constexpr inline size_t NEPOCHS = 200;
 
 /* -----------------------------------------------------------------------------
  * Fraction of the training text reserved to model validation rather than actual

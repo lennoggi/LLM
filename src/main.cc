@@ -18,32 +18,50 @@
 int main() {
     /* ------------------------
      * Encode the training text
-     * ------------------------ */
-    const auto training_text = file_to_string(TRAINING_FILE);
+     * ------------------------
+     * NOTE: Reserve a fraction VALIDATION_FRACTION of the text to validating
+     *       the training */
+    const auto   full_text   = file_to_string(TRAINING_FILE);
+    const size_t split_index = full_text.find_last_of(" \t\n\r", static_cast<size_t>(full_text.size() * (1.0 - VALIDATION_FRACTION)));
+
+    if (split_index == std::string::npos) {
+        throw std::runtime_error("No matching ' ', '\t', '\n', '\r' characters found in the training text. This is unexpected unless the whole training text contains no blank spaces, tabs, newlines, or carriage returns.");
+        return 1;  // Not reached
+    }
+
+    if (split_index > full_text.size() - 1) {
+        throw std::runtime_error("The index splitting the text into a training and a validation part exceeds the text bounds");
+        return 1;  // Not reached
+    }
+
+    // XXX: use a std::string_view
+    const auto text_train = full_text.substr(0, split_index);
+    const auto text_val   = full_text.substr(split_index + 1);
 
     // TODO: use this as the prompt
     //const auto input_text = file_to_string(INPUT_FILE);
 
     #if (TOKENIZER == WORD)
-    auto tokenizer = word_tokenizer_t(training_text);
+    auto tokenizer = word_tokenizer_t(text_train);
     #elif (TOKENIZER == BPE)
-    auto tokenizer = bpe_tokenizer_t(training_text, BPE_END_OF_WORD, BPE_MAX_VOCAB_SIZE);
+    auto tokenizer = bpe_tokenizer_t(text_train, BPE_END_OF_WORD, BPE_MAX_VOCAB_SIZE);
     #else
     #error "ERROR: Invalid tokenizer"
     return 1;  // Not reached
     #endif
 
-    /* Reserve a fraction VALIDATION_FRACTION of the text to validating the
-     * training */
-    const auto &ids_all   = tokenizer.encode(training_text);
-    const auto nids_all   = ids_all.size();
-    const auto nids_val   = static_cast<decltype(nids_all)>(VALIDATION_FRACTION*static_cast<double>(nids_all));
-    const auto nids_train = nids_all - nids_val;
+    /* NOTE: the validation text is encoded with the tokenizer built from the
+     *       training text */
+    const auto &ids_train = tokenizer.encode(text_train);
+    const auto &ids_val   = tokenizer.encode(text_val);
+
+    const auto nids_train = ids_train.size();
+    const auto nids_val   = ids_val.size();
 
     constexpr auto cw = CONTEXT_WINDOW;  // Just a handy alias
 
     if (nids_train < cw or nids_val < cw) {
-        throw std::runtime_error("The training or validation part of the training text is shorter than CONTEXT_WINDOW");
+        throw std::runtime_error("The training and/or validation part of the full input text is shorter than CONTEXT_WINDOW");
         return 1;  // Not reached
     }
 
@@ -64,22 +82,6 @@ int main() {
         std::random_device rd;
         gen.seed(rd());
     }
-
-
-    /* -----------------------------------------------------------
-     * Open a file to log the loss function at each training epoch
-     * ----------------------------------------------------------- */
-    std::ofstream loss_file(LOSS_FILE);
-
-    if (not loss_file.is_open()) {
-        std::ostringstream err_ss;
-        err_ss << "Failed to write to file '" << LOSS_FILE << "'";
-        throw std::runtime_error(err_ss.str());
-        return 1;  // Not reached
-    }
-
-    loss_file << "# Column 1: training epoch" << std::endl
-              << "# Column 2: loss function averaged over all training or validation tokens and all context windows" << std::endl;
 
 
     /* ----------------------------------
@@ -109,28 +111,63 @@ int main() {
      * ======== */
     transformer_t model(nv, gen);
 
-    /* Build a vector storing the start ids of all the training sequences,
-     * where each "regular" sequence is cw tokens long. If the last regular
-     * window stops short of the end of the training text, add one full-CW
-     * window aligned with the end of the text. Note that this effectively sets
-     * a smaller stride for the last sequence: not a big deal.
+    /* Build vectors storing the start ids of all the training and validation
+     * sequences. Each sequence is cw tokens long; training sequences overlap
+     * by CONTEXT_STRIDE tokens, while validation sequences do not overlap. If
+     * the last training sequence stops short of the end of the text, add one
+     * full-CW sequence aligned with the end of the text; note that this
+     * effectively sets a smaller stride for the last sequence, but this is not
+     * a big deal and allows using the full training part of the text. The extra
+     * sequence is only added for the training part, not for the validation
+     * part: that would slightly overweight the end of the validation part of
+     * the text, which is probably harmless but wrong in principle.
      * EXAMPLE: N = 20, cw = 6, stride = 6/2 = 3
      *   Training IDs:  +  +  +  +  +  +  +  +  +  +  +  +  +  +  +  +  +  +  +  +
      *   Indices:       0  1  2  3  4  5  6  7  8  9 10 11 12 13 14 15 16 17 18 19
      *   Start indices: +        +        +        +        +     *
      *                  0        1        2        3       *4*    5: extra sequence
-     *   Last full-cw sequence index: (N - cw)/stride = (20-6)/3 = 4
-     *   Number of full-CW sequences = 4 + 1 = 5  // nwindows_fullcw */
-    const size_t nwindows_fullcw = (nids_train - cw)/CONTEXT_STRIDE + 1;
-    std::vector<size_t> start_ids_train(nwindows_fullcw);
+     *   Index of the last sequence fully fitting into the text:
+     *     (N - cw)/stride = (20-6)/3 = 4
+     *   Validation: stride = cw
+     *   Total number of sequences = 4 + 1 = 5 */
+    const size_t nwindows_train = (nids_train - cw)/CONTEXT_STRIDE + 1;
+    const size_t nwindows_val   = (nids_val - cw)/cw;
 
-    for (size_t w = 0; w < nwindows_fullcw; ++w) {
+    std::vector<size_t> start_ids_train(nwindows_train);
+    std::vector<size_t> start_ids_val(nwindows_val);
+
+    for (size_t w = 0; w < nwindows_train; ++w) {
         start_ids_train[w] = w*CONTEXT_STRIDE;
+    }
+
+    for (size_t w = 0; w < nwindows_val; ++w) {
+        start_ids_val[w] = w*cw;
     }
 
     if (start_ids_train.back() + cw < nids_train) {
         start_ids_train.push_back(nids_train - cw);
     }
+
+    if (start_ids_val.back() + cw < nids_val) {
+        start_ids_val.push_back(nids_val - cw);
+    }
+
+
+    /* -------------------------------------------------------------------
+     * Open a file to log the training and validation losses at each epoch
+     * ------------------------------------------------------------------- */
+    std::ofstream loss_file(LOSS_FILE);
+
+    if (not loss_file.is_open()) {
+        std::ostringstream err_ss;
+        err_ss << "Failed to write to file '" << LOSS_FILE << "'";
+        throw std::runtime_error(err_ss.str());
+        return 1;  // Not reached
+    }   
+
+    loss_file << "# Column 1: training epoch" << std::endl
+              << "# Column 2: training loss averaged over all training sequences" << std::endl
+              << "# Column 3: validation loss averaged over all validation sequences" << std::endl;
 
 
     /* -------------
@@ -144,16 +181,38 @@ int main() {
          * capabilities of the model */
         std::shuffle(start_ids_train.begin(), start_ids_train.end(), gen);
 
-        double epoch_loss = 0.0;
+        double loss_train = 0.0;
+        double loss_val   = 0.0;
 
+        // Calculate the training loss and update the model's parameters
         for (const auto &start_id_train : start_ids_train) {
-            model.forward(ids_all, start_id_train);
-            const double sequence_loss = model.backward(ids_all, start_id_train);
-            epoch_loss += sequence_loss;
+            model.forward(ids_train, start_id_train);
+            const double sequence_loss_train = model.backward(ids_train, start_id_train);
+            loss_train += sequence_loss_train;
         }
 
-        epoch_loss *= loss_norm_fac_epoch;
-        loss_file << epoch << "\t" << epoch_loss << std::endl;
+        loss_train *= loss_norm_fac_epoch;
+
+        // Calculate the validation loss
+        for (const auto &start_id_val : start_ids_val) {
+            model.forward(ids_val, start_id_val);
+
+            for (size_t m = 0; m < cw - 1; ++m) {
+                const double *logits_m     = &model.logits[m*nv];
+                const double  logits_m_max = *std::max_element(logits_m, logits_m + nv);
+                      double sum_exp       = 0.0;
+
+                for (auto v = decltype(nv){0}; v < nv; ++v) {
+                    sum_exp += std::exp(logits_m[v] - logits_m_max);
+                }
+
+                const size_t next_token_id = ids_val[start_id_val + m + 1];
+                loss_val += -(logits_m[next_token_id] - logits_m_max) + std::log(sum_exp);
+            }
+        }
+
+        loss_val /= static_cast<double>((cw-1)*start_ids_val.size());
+        loss_file << epoch << "\t" << loss_train << "\t" << loss_val << std::endl;
 
         if constexpr (VERBOSE) {
             std::cout << "INFO: Training epoch " << epoch << " completed" << std::endl;

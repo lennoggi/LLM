@@ -209,7 +209,7 @@ transformer_t::transformer_t(
  * ======================================== */
 void transformer_t::forward(
     const std::vector<size_t> &ids,
-    const size_t &start_id_train)
+    const size_t &start_id)
 {
     constexpr double sqrt_2_over_pi = std::sqrt(2.0/M_PI);
     constexpr double gelu_a         = 0.044715;
@@ -221,7 +221,7 @@ void transformer_t::forward(
     constexpr auto dim_ffn_expanded = DIM*FFN_EXPANSION_FACTOR;
     constexpr auto cwdim_expanded   = cw*dim_ffn_expanded;
 
-    const auto *ids_train_shifted = &ids[start_id_train];
+    const auto *ids_shifted = &ids[start_id];
 
 
     /* --------------------------
@@ -233,7 +233,7 @@ void transformer_t::forward(
      * encoding vectors */
     for (auto m = decltype(cw){0}; m < cw; ++m) {
         const auto idx_m    = m*DIM;
-        const auto token_id = ids_train_shifted[m];
+        const auto token_id = ids_shifted[m];
         assert(token_id < nv);
         const auto idx_vocab = token_id*DIM;
 
@@ -470,7 +470,7 @@ void transformer_t::forward(
  * =========================================================================== */
 double transformer_t::backward(
     const std::vector<size_t> &ids,
-    const size_t &start_id_train)
+    const size_t &start_id)
 {
     constexpr double dim_inv = 1.0/static_cast<double>(DIM);
 
@@ -482,7 +482,7 @@ double transformer_t::backward(
     constexpr auto cwdim_expanded   = cw*dim_ffn_expanded;
     const     auto nvdim            = nv*DIM;
 
-    const auto *ids_train_shifted = &ids[start_id_train];
+    const auto *ids_shifted = &ids[start_id];
 
     double sequence_loss = 0.0;
 
@@ -509,7 +509,7 @@ double transformer_t::backward(
     for (auto m = decltype(cw){0}; m < cw - 1; ++m) {
         const auto idx_m_vocab = m*nv;
 
-              double *logits_m     = &logits[idx_m_vocab];
+        const double *logits_m     = &logits[idx_m_vocab];
         const double  logits_m_max = *std::max_element(logits_m, logits_m + nv);
               double  sum_exp_m    = 0.0;
 
@@ -522,7 +522,7 @@ double transformer_t::backward(
 
         /* Add the loss term for the current training token
          * NOTE: letting
-         *   z[m][v+1] = logits[idx_m_vocab + ids_train_shifted[m+1])
+         *   z[m][v+1] = logits[idx_m_vocab + ids_shifted[m+1])
          *   be the logit corresponding to the next input token, the
          *   expression below is equivalent to
          *
@@ -532,7 +532,7 @@ double transformer_t::backward(
          *
          *  which implicitly applies softmax normalization to each logit to
          *  convert it into a probability */
-        const auto next_token_id = ids_train_shifted[m+1];
+        const auto next_token_id = ids_shifted[m+1];
         sequence_loss += -(logits[idx_m_vocab + next_token_id] - logits_m_max) + std::log(sum_exp_m);
 
 
@@ -884,8 +884,8 @@ double transformer_t::backward(
 
         const auto sigma_inv1_m = sigmas_inv1[m];
 
-        // ids_train_shifted[m] = v, i.e., the vocabulary's row index
-        const auto idx_vocab = ids_train_shifted[m]*DIM;
+        // ids_shifted[m] = v, i.e., the vocabulary's row index
+        const auto idx_vocab = ids_shifted[m]*DIM;
 
         for (auto i = decltype(DIM){0}; i < DIM; ++i) {
             const auto mi    = idx_m + i;
