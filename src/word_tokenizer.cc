@@ -13,10 +13,14 @@
 /* =================================================================
  * Constructor building the token-ti-ID and ID-to-token vocabularies
  * ================================================================= */
-word_tokenizer_t::word_tokenizer_t(const std::string &training_text) {
-    // This regex matches words, numbers, and punctuation as individual tokens
-    std::regex                 token_re(R"([a-zA-Z0-9]+|[.,;:!?'"()\[\]\{\}\/\\])");
-    std::sregex_token_iterator tokens_it(training_text.begin(), training_text.end(), token_re);
+word_tokenizer_t::word_tokenizer_t(const std::string &text) {
+    /* This regex matches:
+     * - `\s+`: any number of whitespaces (`\s` is shorthand for `\t\n\r\f\v`)
+     * - `[A-Za-z0-9]+`: any words (uppercase or lowercase) and numbers
+     * - `[^\sA-Za-z0-9]+`: anything not captured above (e.g., punctuation) */
+    std::regex token_re(R"(\s+|[A-Za-z0-9]+|[^\sA-Za-z0-9]+)");
+
+    std::sregex_token_iterator tokens_it(text.begin(), text.end(), token_re);
     std::sregex_token_iterator end;
 
     size_t id = 0;
@@ -88,12 +92,16 @@ word_tokenizer_t::word_tokenizer_t(const std::string &training_text) {
  * the corresponding set of token IDs
  * ============================================================================ */
 std::vector<size_t> word_tokenizer_t::encode(const std::string &text) {
-    // This regex matches words, numbers, and punctuation as individual tokens
-    std::regex                 token_re(R"([a-zA-Z0-9]+|[.,;:!?'"()\[\]\{\}\/\\])");
+    /* This regex matches:
+     * - `\s+`: any number of whitespaces (`\s` is shorthand for `\t\n\r\f\v`)
+     * - `[A-Za-z0-9]+`: any words (uppercase or lowercase) and numbers
+     * - `[^\sA-Za-z0-9]+`: anything not captured above (e.g., punctuation) */
+    std::regex token_re(R"(\s+|[A-Za-z0-9]+|[^\sA-Za-z0-9]+)");
+
     std::sregex_token_iterator tokens_it(text.begin(), text.end(), token_re);
     std::sregex_token_iterator end;
 
-    const auto nmatches = static_cast<size_t>(distance(tokens_it, end));
+    const auto nmatches = static_cast<size_t>(std::distance(tokens_it, end));
     std::vector<size_t> tokenIDs(nmatches);
     size_t m = 0;
 

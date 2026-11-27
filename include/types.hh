@@ -44,7 +44,7 @@ class bpe_tokenizer_t {
 
         // Constructor
         bpe_tokenizer_t(const std::string &training_text,
-                        const std::string &eow,
+                        const char        &eow,
                         const size_t      &max_vocab_size);
 
         // Encode (token-to-ID) method

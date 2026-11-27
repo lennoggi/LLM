@@ -42,8 +42,7 @@ constexpr inline size_t BPE_MAX_VOCAB_SIZE = 1000;
  * NOTE: '\x1f' (ASCII separator) is not printable with std::cout (printing it
  *       either produces nothing or a weird character)
  * ------------------------------------------------------------------------- */
-//#define BPE_END_OF_WORD "\x1f"
-#define BPE_END_OF_WORD "@"
+constexpr inline char BPE_END_OF_WORD = '\x1f';
 
 
 /* -------------------------

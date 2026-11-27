@@ -15,17 +15,28 @@
 /* =================================================================
  * Constructor building the token-to-ID and ID-to-token vocabularies
  * ================================================================= */
-bpe_tokenizer_t::bpe_tokenizer_t(const std::string &training_text,
-                                 const std::string &eow,
+bpe_tokenizer_t::bpe_tokenizer_t(const std::string &text,
+                                 const char        &eow,
                                  const size_t      &max_vocab_size) {
+    // Sanity check
+    if (text.find(eow) != std::string::npos) {
+        std::ostringstream err_ss;
+        err_ss << "bpe_tokenizer_t(): found end-of-word marker '" << BPE_END_OF_WORD
+               << "' in the text. Please change the end-of-word marker to something not occurring in the training text (e.g., the ASCII separator '\x1f').";
+        throw std::runtime_error(err_ss.str());
+    }
+
     /* -------------------------------------------------------------------
      * 1. Build a list of all the words in the training text as vectors of
      *    individual characters
      * ------------------------------------------------------------------- */
-    /* This regex matches words, numbers, and punctuation as individual tokens,
-     * which should be regarded as lists of "symbols" */
-    std::regex word_re(R"([a-zA-Z0-9]+|[.,;:!?'"()\[\]\{\}\/\\])");
-    std::sregex_token_iterator words_it(training_text.begin(), training_text.end(), word_re);
+    /* This regex matches:
+     * - `\s+`: any number of whitespaces (`\s` is shorthand for `\t\n\r\f\v`)
+     * - `[A-Za-z0-9]+`: any words (uppercase or lowercase) and numbers
+     * - `[^\sA-Za-z0-9]+`: anything not captured above (e.g., punctuation) */
+    std::regex word_re(R"(\s+|[A-Za-z0-9]+|[^\sA-Za-z0-9]+)");
+
+    std::sregex_token_iterator words_it(text.begin(), text.end(), word_re);
     std::sregex_token_iterator end;
 
     std::vector<std::vector<std::string>> words_list;
@@ -72,11 +83,6 @@ bpe_tokenizer_t::bpe_tokenizer_t(const std::string &training_text,
 
     for (const auto &word_strvec : words_list) {
         for (const auto &token : word_strvec) {
-            // Sanity check
-            if (token == eow) {
-                throw std::runtime_error("bpe_tokenizer_t(): found end-of-word character token in the training text. This is not supported: please change the end-of-word character to something not present in the training text.");
-            }
-
             /* Try inserting the token into the token-to-ID vocabulary (O(1) for
              * token lookup in bpe_tokenizer_t::encode()); this will only
              * succeed if the token is not in the vocabulary yet, since the
@@ -232,13 +238,25 @@ bpe_tokenizer_t::bpe_tokenizer_t(const std::string &training_text,
  * the corresponding set of token IDs
  * ============================================================================ */
 std::vector<size_t> bpe_tokenizer_t::encode(const std::string &text) {
+    // Sanity check
+    if (text.find(eow) != std::string::npos) {
+        std::ostringstream err_ss;
+        err_ss << "bpe_tokenizer_t::encode(): found end-of-word marker '" << BPE_END_OF_WORD
+               << "' in the text. Please change the end-of-word marker to something not occurring in the training text (e.g., the ASCII separator '\x1f').";
+        throw std::runtime_error(err_ss.str());
+        return std::vector<size_t>();  // Not reached
+    }
+
     /* ---------------------------------------------------------------------
      * 1. Build a list of all the words in the text as vectors of individual
      *    characters
      * ---------------------------------------------------------------------  */
-    /* This regex matches words, numbers, and punctuation as individual tokens,
-     * which should be regarded as lists of "symbols" */
-    std::regex word_re(R"([a-zA-Z0-9]+|[.,;:!?'"()\[\]\{\}\/\\])");
+    /* This regex matches:
+     * - `\s+`: any number of whitespaces (`\s` is shorthand for `\t\n\r\f\v`)
+     * - `[A-Za-z0-9]+`: any words (uppercase or lowercase) and numbers
+     * - `[^\sA-Za-z0-9]+`: anything not captured above (e.g., punctuation) */
+    std::regex word_re(R"(\s+|[A-Za-z0-9]+|[^\sA-Za-z0-9]+)");
+
     std::sregex_token_iterator words_it(text.begin(), text.end(), word_re);
     std::sregex_token_iterator end;
 
@@ -338,14 +356,10 @@ std::vector<size_t> bpe_tokenizer_t::encode(const std::string &text) {
     // Get the number of tokens in the input text
     size_t ntokens = 0;
     for (const auto &word_strvec : words_list) {
-        for (const auto &token : word_strvec) {
-            // Sanity check
-            if (token == (this->eow)) {
-                throw std::runtime_error("bpe_tokenizer_t::encode(): found end-of-word character token in the input text. This is not supported: please change the end-of-word character to something not present in the training text.");
-                return std::vector<size_t>();  // Not reached
-            }
-            ++ntokens;
-        }
+        ntokens += word_strvec.size();
+        //for (const auto &token : word_strvec) {
+        //    ++ntokens;
+        //}
     }
 
     std::vector<size_t> tokenIDs(ntokens);
