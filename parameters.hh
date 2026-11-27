@@ -1,25 +1,28 @@
 #ifndef PARAMETERS_HH
 #define PARAMETERS_HH
 
+#include <string>
+
+
 /* ----------------
  * Training dataset
  * ---------------- */
-#define TRAINING_FILE  "datasets/training/TheVerdict.txt"
+const inline std::string TRAINING_FILE = "datasets/training/TheVerdict.txt";
 
 /* -----------------------------
  * Input dataset to be processed
  * ----------------------------- */
 // TODO: use this as the prompt
-//#define INPUT_FILE  "datasets/input/TokenizerTest1.txt"
-//#define INPUT_FILE  "datasets/input/TokenizerTest2.txt"
-//#define INPUT_FILE  "datasets/input/LoremIpsum.txt"
-//#define INPUT_FILE  "datasets/input/Trump.txt"
-//#define INPUT_FILE  "datasets/input/SentenceCompletion.txt"
+//const inline std::string INPUT_FILE = "datasets/input/TokenizerTest1.txt";
+//const inline std::string INPUT_FILE = "datasets/input/TokenizerTest2.txt";
+//const inline std::string INPUT_FILE = "datasets/input/LoremIpsum.txt";
+//const inline std::string INPUT_FILE = "datasets/input/Trump.txt";
+//const inline std::string INPUT_FILE = "datasets/input/SentenceCompletion.txt";
 
 /* ------------------------------------------------
  * File storing the loss function vs training epoch
  * ------------------------------------------------ */
-#define LOSS_FILE "loss.asc"
+const inline std::string LOSS_FILE = "loss.asc";
 
 
 /* ----------------------

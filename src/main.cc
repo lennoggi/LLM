@@ -224,7 +224,7 @@ int main() {
 
     std::cout << "INFO: All done" << std::endl
               << "INFO: Training took " << training_time_s.count() << " s" << std::endl
-              << "INFO: Loss function written to file '" LOSS_FILE << "'" << std::endl;
+              << "INFO: Loss function written to file '" << LOSS_FILE << "'" << std::endl;
 
 
     // XXX XXX XXX XXX XXX XXX
