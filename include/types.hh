@@ -18,10 +18,10 @@ class word_tokenizer_t {
         std::unordered_map<size_t, std::string> vocab_id2token;  // Fast (O(1)) for ID    lookup in word_tokenizer_t::decode()
 
         // Constructor
-        word_tokenizer_t(const std::string &training_text);
+        word_tokenizer_t(const std::vector<std::string> &filenames);
 
         // Encode (token-to-ID) method
-        std::vector<size_t> encode(const std::string &text);
+        std::vector<size_t> encode(const std::vector<std::string> &filenames);
 
         // Decode (ID-to-token) method
         std::string decode(const std::vector<size_t> &ids);
@@ -43,12 +43,12 @@ class bpe_tokenizer_t {
         std::unordered_map<size_t, std::string> vocab_id2token;
 
         // Constructor
-        bpe_tokenizer_t(const std::string &training_text,
-                        const char        &eow,
-                        const size_t      &max_vocab_size);
+        bpe_tokenizer_t(const std::vector<std::string> &filenames,
+                        const char   &eow,
+                        const size_t &max_vocab_size);
 
         // Encode (token-to-ID) method
-        std::vector<size_t> encode(const std::string &text);
+        std::vector<size_t> encode(const std::vector<std::string> &filenames);
 
         // Decode (ID-to-token) method
         std::string decode(const std::vector<size_t> &ids);

@@ -9,6 +9,7 @@
 
 #include <cblas.h>
 
+#include "messages.hh"
 #include "check_parameters.hh"
 #include "types.hh"
 #include "functions.hh"
@@ -16,44 +17,56 @@
 
 
 int main() {
+    /* ------------------------------------
+     * Initialize a random number generator
+     * ------------------------------------ */
+    std::mt19937 gen;
+
+    if constexpr (RANDOM_SEED >= 0) {
+        std::cout << "Seed " << RANDOM_SEED
+                  << " will be used to initialize the pseudo-random number generator. The LLM output will be reproducible." << std::endl;
+        gen.seed(static_cast<std::mt19937::result_type>(RANDOM_SEED));
+    } else {
+        std::cout << "Machine entropy will be used to initialize the pseudo-random number generator. The LLM output will NOT be reproducible." << std::endl;
+        std::random_device rd;
+        gen.seed(rd());
+    }
+
+
     /* ------------------------
      * Encode the training text
      * ------------------------
-     * NOTE: Reserve a fraction VALIDATION_FRACTION of the text to validating
-     *       the training */
-    const auto   full_text   = file_to_string(TRAINING_FILE);
-    const size_t split_index = full_text.find_last_of(" \t\n\r", static_cast<size_t>(full_text.size() * (1.0 - VALIDATION_FRACTION)));
+     * NOTE: Reserve a fraction VALIDATION_FRACTION of the text files to
+     *       validating the training */
+    std::shuffle(TRAINING_FILES.begin(), TRAINING_FILES.end(), gen);
+    const auto nfiles = TRAINING_FILES.size();
 
-    if (split_index == std::string::npos) {
-        throw std::runtime_error("No matching ' ', '\t', '\n', '\r' characters found in the training text. This is unexpected unless the whole training text contains no blank spaces, tabs, newlines, or carriage returns.");
+    if (nfiles < 2) {
+        std::ostringstream err_ss;
+        err_ss << ERR_SS << "Need at least 2 training files for a train/validation split, have " << nfiles;
+        throw std::runtime_error(err_ss.str());
         return 1;  // Not reached
     }
 
-    if (split_index > full_text.size() - 1) {
-        throw std::runtime_error("The index splitting the text into a training and a validation part exceeds the text bounds");
-        return 1;  // Not reached
-    }
+    // Make sure there is at least one training file and one validation file
+    const size_t nval_files = std::clamp<size_t>(static_cast<size_t>(std::lround(VALIDATION_FRACTION * static_cast<double>(nfiles))), 1, nfiles - 1);
 
-    // XXX: use a std::string_view
-    const auto text_train = full_text.substr(0, split_index);
-    const auto text_val   = full_text.substr(split_index + 1);
-
-    // TODO: use this as the prompt
-    //const auto input_text = file_to_string(INPUT_FILE);
+    const std::vector<std::string> files_val(TRAINING_FILES.begin(), TRAINING_FILES.begin() + nval_files);
+    const std::vector<std::string> files_train(TRAINING_FILES.begin() + nval_files, TRAINING_FILES.end());
 
     #if (TOKENIZER == WORD)
-    auto tokenizer = word_tokenizer_t(text_train);
+    auto tokenizer = word_tokenizer_t(files_train);
     #elif (TOKENIZER == BPE)
-    auto tokenizer = bpe_tokenizer_t(text_train, BPE_END_OF_WORD, BPE_MAX_VOCAB_SIZE);
+    auto tokenizer = bpe_tokenizer_t(files_train, BPE_END_OF_WORD, BPE_MAX_VOCAB_SIZE);
     #else
     #error "ERROR: Invalid tokenizer"
     return 1;  // Not reached
     #endif
 
-    /* NOTE: the validation text is encoded with the tokenizer built from the
-     *       training text */
-    const auto &ids_train = tokenizer.encode(text_train);
-    const auto &ids_val   = tokenizer.encode(text_val);
+    /* NOTE: the validation files are encoded with the same tokenizer that was
+     *       built from the training files */
+    const auto &ids_train = tokenizer.encode(files_train);
+    const auto &ids_val   = tokenizer.encode(files_val);
 
     const auto nids_train = ids_train.size();
     const auto nids_val   = ids_val.size();
@@ -66,22 +79,6 @@ int main() {
     }
 
     const auto nv = tokenizer.vocab_token2id.size();
-
-
-    /* ------------------------------------
-     * Initialize a random number generator
-     * ------------------------------------ */
-    std::mt19937 gen;
-
-    if constexpr (RANDOM_SEED >= 0) {
-        std::cout << "INFO: seed " << RANDOM_SEED
-                  << " will be used to initialize the pseudo-random number generator. The LLM output will be reproducible." << std::endl;
-        gen.seed(static_cast<std::mt19937::result_type>(RANDOM_SEED));
-    } else {
-        std::cout << "INFO: machine entropy will be used to initialize the pseudo-random number generator. The LLM output will NOT be reproducible." << std::endl;
-        std::random_device rd;
-        gen.seed(rd());
-    }
 
 
     /* ----------------------------------

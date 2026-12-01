@@ -6,52 +6,56 @@
 #include <regex>
 #include <algorithm>
 
+#include "messages.hh"
 #include "types.hh"
+#include "functions.hh"
 #include "parameters.hh"
 
 
 /* =================================================================
  * Constructor building the token-ti-ID and ID-to-token vocabularies
  * ================================================================= */
-word_tokenizer_t::word_tokenizer_t(const std::string &text) {
+word_tokenizer_t::word_tokenizer_t(const std::vector<std::string> &filenames) {
     /* This regex matches:
      * - `\s+`: any number of whitespaces (`\s` is shorthand for `\t\n\r\f\v`)
      * - `[A-Za-z0-9]+`: any words (uppercase or lowercase) and numbers
      * - `[^\sA-Za-z0-9]+`: anything not captured above (e.g., punctuation) */
-    std::regex token_re(R"(\s+|[A-Za-z0-9]+|[^\sA-Za-z0-9]+)");
-
-    std::sregex_token_iterator tokens_it(text.begin(), text.end(), token_re);
-    std::sregex_token_iterator end;
+    const std::regex token_re(R"(\s+|[A-Za-z0-9]+|[^\sA-Za-z0-9]+)");
 
     size_t id = 0;
 
-    while (tokens_it != end) {
-        /* Make all tokens lowercase to avoid duplicating them if they occur
-         * multiple times with different cases */
-        auto token = tokens_it->str();
-        transform(token.begin(), token.end(), token.begin(), //std::tolower);
-                  /* Wrap std::tolower in a lambda to cast the input into
-                   * unsigned char to avoid undefined behavior if the input
-                   * char is signed and negative (non-ASCII byte) */
-                  [](unsigned char c)->char {
-                      return static_cast<char>(std::tolower(c));
-                  }
-                 );
+    for (const auto &filename : filenames) {
+        const auto &text = file_to_string(filename);
+        std::sregex_token_iterator tokens_it(text.begin(), text.end(), token_re);
+        std::sregex_token_iterator end;
 
-        /* Try inserting the token into the token-to-ID vocabulary (O(1) for
-         * token lookup in tokenizer_t::encode()); this will only succeed if the
-         * token is not in the vocabulary yet, since the tokens are the keys in
-         * the map and keys are unique */
-        if ((this->vocab_token2id).emplace(token, id).second) {
-            ++id;
-        } else {
-            if constexpr (VERBOSE) {
-                std::cout << "Skipping repeated token '" << token
-                          << "' while creating the token-to-ID vocabulary" << std::endl;
+        while (tokens_it != end) {
+            // Make all words lowercase to avoid potential duplications
+            auto token = tokens_it->str();
+            transform(token.begin(), token.end(), token.begin(), //std::tolower);
+                      /* Wrap std::tolower in a lambda to cast the input into
+                       * unsigned char to avoid undefined behavior if the input
+                       * char is signed and negative (non-ASCII byte) */
+                      [](unsigned char c)->char {
+                          return static_cast<char>(std::tolower(c));
+                      }
+                     );
+
+            /* Try inserting the token into the token-to-ID vocabulary (O(1) for
+             * token lookup in tokenizer_t::encode()); this will only succeed if
+             * the token is not in the vocabulary yet, since the tokens are the
+             * keys in the map and keys are unique */
+            if ((this->vocab_token2id).emplace(token, id).second) {
+                ++id;
+            } else {
+                if constexpr (VERBOSE) {
+                    std::cerr << WARN_SS << "Skipping repeated token '" << token
+                              << "' while creating the token-to-ID vocabulary" << std::endl;
+                }
             }
-        }
 
-        ++tokens_it;
+            ++tokens_it;
+        }
     }
 
 
@@ -62,11 +66,15 @@ word_tokenizer_t::word_tokenizer_t(const std::string &text) {
     (this->eot) = {"<|end-of-text|>", original_vocab_size + 1};
 
     if (not (this->vocab_token2id).emplace(this->unk).second) {
-        throw std::runtime_error("word_tokenizer_t(): insertion of 'unknown' token failed");
+        std::ostringstream err_ss;
+        err_ss << ERR_SS << "Insertion of 'unknown' token failed";
+        throw std::runtime_error(err_ss.str());
     }
 
     if (not (this->vocab_token2id).emplace(this->eot).second) {
-        throw std::runtime_error("word_tokenizer_t(): insertion of 'end-of-text' token failed");
+        std::ostringstream err_ss;
+        err_ss << ERR_SS << "Insertion of 'end-of-text' token failed";
+        throw std::runtime_error(err_ss.str());
     }
 
 
@@ -74,13 +82,13 @@ word_tokenizer_t::word_tokenizer_t(const std::string &text) {
      * tokenizer_t::decode() */
     (this->vocab_id2token).reserve((this->vocab_token2id).size());
 
-    for (const auto &[token, id] : (this->vocab_token2id)) {
-        if (not (this->vocab_id2token).emplace(id, token).second) {
-            std::ostringstream exception_ss;
-            exception_ss << "word_tokenizer_t(): unexpected repetition of element [" << id << ", " << token
-                         << "] in the ID-to-token vocabulary. This may happen if ID " << id
-                         << " is not unique in the token-to-ID vocabulary.";
-            throw std::runtime_error(exception_ss.str());
+    for (const auto &[token, tid] : (this->vocab_token2id)) {
+        if (not (this->vocab_id2token).emplace(tid, token).second) {
+            std::ostringstream err_ss;
+            err_ss << ERR_SS << "Unexpected repetition of element [" << tid << ", " << token
+                   << "] in the ID-to-token vocabulary. This may happen if ID " << tid
+                   << " is not unique in the token-to-ID vocabulary.";
+            throw std::runtime_error(err_ss.str());
         }
     }
 }
@@ -91,44 +99,54 @@ word_tokenizer_t::word_tokenizer_t(const std::string &text) {
  * Encode method using the token-to-ID vocabulary to convert an input text into
  * the corresponding set of token IDs
  * ============================================================================ */
-std::vector<size_t> word_tokenizer_t::encode(const std::string &text) {
+std::vector<size_t> word_tokenizer_t::encode(const std::vector<std::string> &filenames) {
     /* This regex matches:
      * - `\s+`: any number of whitespaces (`\s` is shorthand for `\t\n\r\f\v`)
      * - `[A-Za-z0-9]+`: any words (uppercase or lowercase) and numbers
      * - `[^\sA-Za-z0-9]+`: anything not captured above (e.g., punctuation) */
     std::regex token_re(R"(\s+|[A-Za-z0-9]+|[^\sA-Za-z0-9]+)");
 
-    std::sregex_token_iterator tokens_it(text.begin(), text.end(), token_re);
-    std::sregex_token_iterator end;
+    std::vector<size_t> tokenIDs;
 
-    const auto nmatches = static_cast<size_t>(std::distance(tokens_it, end));
-    std::vector<size_t> tokenIDs(nmatches);
-    size_t m = 0;
+    for (const auto &filename : filenames) {
+        const auto &text = file_to_string(filename);
 
-    for (std::sregex_token_iterator it(text.begin(), text.end(), token_re); it != end; ++it, ++m) {
-        /* Make all tokens lowercase to avoid duplicating them if the same
-         * word appears multiple times with different cases */
-        auto token = it->str();
-        transform(token.begin(), token.end(), token.begin(), //::tolower);
-                  /* Wrap ::tolower in a lambda to cast the input into
-                   * unsigned char to avoid undefined behavior if the input
-                   * char is signed and negative (non-ASCII byte) */
-                  [](unsigned char c)->char {
-                      return static_cast<char>(std::tolower(c));
-                  }
-                 );
+        std::sregex_token_iterator tokens_it(text.begin(), text.end(), token_re);
+        std::sregex_token_iterator end;
 
-        /* Convert the token into the ID if found in the vocabulary, otherwise
-         * set the ID to 'unknown' */
-        try {
-            /* NOTE: the at() method on the RHS throws an exception if the token
-             *       is not in the token-to-ID vocabulary */
-            tokenIDs[m] = (this->vocab_token2id).at(token);
-        } catch (const std::exception &e) {
-            tokenIDs[m] = (this->unk).second;
-            std::cerr << "Unknown token '" << token << "': setting ID to 'unknown' token ID "
-                      << (this->unk).second << " (exception: \"" << e.what() << "\")" << std::endl;
+        const auto nmatches = static_cast<size_t>(std::distance(tokens_it, end));
+        tokenIDs.resize(tokenIDs.size() + nmatches + 1);
+        size_t m = 0;
+
+        for (std::sregex_token_iterator it(text.begin(), text.end(), token_re); it != end; ++it, ++m) {
+            /* Make all tokens lowercase to avoid duplicating them if the same
+             * word appears multiple times with different cases */
+            auto token = it->str();
+            std::transform(token.begin(), token.end(), token.begin(), //::tolower);
+                           /* Wrap ::tolower in a lambda to cast the input into
+                            * unsigned char to avoid undefined behavior if the input
+                            * char is signed and negative (non-ASCII byte) */
+                           [](unsigned char c)->char {
+                               return static_cast<char>(std::tolower(c));
+                           }
+                          );
+
+            /* Convert the token into the ID if found in the vocabulary, otherwise
+             * set the ID to 'unknown' */
+            try {
+                /* NOTE: the at() method on the RHS throws an exception if the token
+                 *       is not in the token-to-ID vocabulary */
+                tokenIDs[m] = (this->vocab_token2id).at(token);
+            } catch (const std::exception &e) {
+                tokenIDs[m] = (this->unk).second;
+                std::cerr << WARN_SS << "Unknown token '" << token << "': setting ID to 'unknown' token ID "
+                          << (this->unk).second << " (exception: \"" << e.what() << "\")" << std::endl;
+            }
         }
+
+        /* Append the end-of-text token as the last word in the current file
+         * NOTE: using the last value of `m` from the loop above */
+        tokenIDs[m] = (this->eot).second;
     }
 
     return tokenIDs;
@@ -148,11 +166,11 @@ std::string word_tokenizer_t::decode(const std::vector<size_t> &ids) {
             // NOTE: extra space to separate tokens
             decoded_text_ss << (this->vocab_id2token).at(id) << " ";
         } catch (const std::exception &e) {
-            std::ostringstream exception_ss;
-            exception_ss << "word_tokenizer_t::decode(): unknown token ID " << id
-                         << ": this should never happen because the 'unknown' token should be part of the dictionary. Please check the code's correctness (exception: \""
-                         << e.what() << "\")";
-            throw std::runtime_error(exception_ss.str());
+            std::ostringstream err_ss;
+            err_ss << ERR_SS << "Unknown token ID " << id
+                   << ": this should never happen because the 'unknown' token should be part of the dictionary. Please check the code's correctness (exception: \""
+                   << e.what() << "\")";
+            throw std::runtime_error(err_ss.str());
             return std::string();  // Not reached
         }
     }

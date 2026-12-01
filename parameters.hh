@@ -7,7 +7,20 @@
 /* ----------------
  * Training dataset
  * ---------------- */
-const inline std::string TRAINING_FILE = "datasets/training/TheVerdict.txt";
+// NOTE: not const because elements are std::shuffle'd
+inline std::vector<std::string> TRAINING_FILES {
+    //"datasets/training/TheVerdict.txt"
+    "datasets/training/Trump_speech_transcripts/trump1.txt",
+    "datasets/training/Trump_speech_transcripts/trump2.txt",
+    "datasets/training/Trump_speech_transcripts/trump3.txt",
+    "datasets/training/Trump_speech_transcripts/trump4.txt",
+    "datasets/training/Trump_speech_transcripts/trump5.txt",
+    "datasets/training/Trump_speech_transcripts/trump6.txt",
+    "datasets/training/Trump_speech_transcripts/trump7.txt",
+    "datasets/training/Trump_speech_transcripts/trump8.txt",
+    "datasets/training/Trump_speech_transcripts/trump9.txt",
+    "datasets/training/Trump_speech_transcripts/trump10.txt",
+};
 
 /* -----------------------------
  * Input dataset to be processed
@@ -51,7 +64,9 @@ constexpr inline char BPE_END_OF_WORD = '\x1f';
 /* -------------------------
  * Number of training epochs
  * ------------------------- */
-constexpr inline size_t NEPOCHS = 200;
+/* TIP: stop the training when the validation loss turns upward: overfitting
+ *      starts there */
+constexpr inline size_t NEPOCHS = 40;
 
 /* -----------------------------------------------------------------------------
  * Fraction of the training text reserved to model validation rather than actual
