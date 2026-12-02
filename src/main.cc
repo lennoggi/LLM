@@ -17,13 +17,26 @@
 
 
 int main() {
+    /* ---------------
+     * Print some info
+     * --------------- */
+    std::cout << "INFO: Parameters" << std::endl
+              << "      - Context window:             " << CONTEXT_WINDOW << std::endl
+              << "      - Embedding dimension:        " << DIM << std::endl
+              << "      - FFN expansion factor:       " << FFN_EXPANSION_FACTOR << std::endl
+              << "      - Weight tying:               " << (WEIGHT_TYING ? "Active" : "Not active") << std::endl
+              << "      - Learning rate:              " << LEARNING_RATE << std::endl
+              << "      - Layer normaliztion epsilon: " << LN_EPSILON << std::endl
+              << "      - Dropout probability:        " << DROPOUT_PROB << std::endl;
+
+
     /* ------------------------------------
      * Initialize a random number generator
      * ------------------------------------ */
     std::mt19937 gen;
 
     if constexpr (RANDOM_SEED >= 0) {
-        std::cout << "Seed " << RANDOM_SEED
+        std::cout << "INFO: Seed " << RANDOM_SEED
                   << " will be used to initialize the pseudo-random number generator. The LLM output will be reproducible." << std::endl;
         gen.seed(static_cast<std::mt19937::result_type>(RANDOM_SEED));
     } else {
@@ -49,19 +62,36 @@ int main() {
     }
 
     // Make sure there is at least one training file and one validation file
-    const size_t nval_files = std::clamp<size_t>(static_cast<size_t>(std::lround(VALIDATION_FRACTION * static_cast<double>(nfiles))), 1, nfiles - 1);
+    const size_t nfiles_val = std::clamp<size_t>(static_cast<size_t>(std::lround(VALIDATION_FRACTION * static_cast<double>(nfiles))), 1, nfiles - 1);
 
-    const std::vector<std::string> files_val(TRAINING_FILES.begin(), TRAINING_FILES.begin() + nval_files);
-    const std::vector<std::string> files_train(TRAINING_FILES.begin() + nval_files, TRAINING_FILES.end());
+    std::cout << "INFO: There are " << nfiles << " files in total, of which " << nfiles - nfiles_val
+              << " are reserved to training and " << nfiles_val
+              << " are reserved to validating the training" << std::endl;
+
+    const std::vector<std::string> files_val(TRAINING_FILES.begin(), TRAINING_FILES.begin() + nfiles_val);
+    const std::vector<std::string> files_train(TRAINING_FILES.begin() + nfiles_val, TRAINING_FILES.end());
+
+    const auto tokenizer_start = std::chrono::steady_clock::now();
 
     #if (TOKENIZER == WORD)
+    std::cout << "INFO: using the word tokenizer" << std::endl;
     auto tokenizer = word_tokenizer_t(files_train);
     #elif (TOKENIZER == BPE)
+    std::cout << "INFO: using the byte-pair-encoding (BPE) tokenizer (max vocabulary size: "
+              << BPE_MAX_VOCAB_SIZE << ")" << std::endl;
     auto tokenizer = bpe_tokenizer_t(files_train, BPE_END_OF_WORD, BPE_MAX_VOCAB_SIZE);
     #else
     #error "ERROR: Invalid tokenizer"
     return 1;  // Not reached
     #endif
+
+    const auto nv = tokenizer.vocab_token2id.size();
+
+    const auto tokenizer_stop = std::chrono::steady_clock::now();
+    const std::chrono::duration<double> tokenizer_time_s = tokenizer_stop - tokenizer_start;
+
+    std::cout << "INFO: Tokenizer took " << tokenizer_time_s.count() << " s" << std::endl;
+    std::cout << "INFO: The vocabulary contains " << nv << " token-ID pairs" << std::endl;
 
     /* NOTE: the validation files are encoded with the same tokenizer that was
      *       built from the training files */
@@ -71,14 +101,15 @@ int main() {
     const auto nids_train = ids_train.size();
     const auto nids_val   = ids_val.size();
 
+    std::cout << "INFO: The input files consist of " << nids_train << " training tokens and "
+              << nids_val << " validation tokens (total: " << nids_train + nids_val << ")" << std::endl;
+
     constexpr auto cw = CONTEXT_WINDOW;  // Just a handy alias
 
     if (nids_train < cw or nids_val < cw) {
         throw std::runtime_error("The training and/or validation part of the full input text is shorter than CONTEXT_WINDOW");
         return 1;  // Not reached
     }
-
-    const auto nv = tokenizer.vocab_token2id.size();
 
 
     /* ----------------------------------

@@ -66,7 +66,7 @@ constexpr inline char BPE_END_OF_WORD = '\x1f';
  * ------------------------- */
 /* TIP: stop the training when the validation loss turns upward: overfitting
  *      starts there */
-constexpr inline size_t NEPOCHS = 40;
+constexpr inline size_t NEPOCHS = 10000;
 
 /* -----------------------------------------------------------------------------
  * Fraction of the training text reserved to model validation rather than actual
@@ -141,7 +141,7 @@ constexpr inline double LN_EPSILON = 1.e-05;
  * ---------------------------------------------------------------------------- */
 //constexpr inline double DROPOUT_PROB = -1.0;
 //constexpr inline double DROPOUT_PROB = 0.1;
-constexpr inline double DROPOUT_PROB = 0.0;
+constexpr inline double DROPOUT_PROB = 0.0;  // XXX: keep zero for now: backpropagation not yet implemented
 
 
 /* ---------
