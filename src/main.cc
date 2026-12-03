@@ -21,13 +21,13 @@ int main() {
      * Print some info
      * --------------- */
     std::cout << "INFO: Parameters" << std::endl
-              << "      - Context window:             " << CONTEXT_WINDOW << std::endl
-              << "      - Embedding dimension:        " << DIM << std::endl
-              << "      - FFN expansion factor:       " << FFN_EXPANSION_FACTOR << std::endl
-              << "      - Weight tying:               " << (WEIGHT_TYING ? "Active" : "Not active") << std::endl
-              << "      - Learning rate:              " << LEARNING_RATE << std::endl
-              << "      - Layer normaliztion epsilon: " << LN_EPSILON << std::endl
-              << "      - Dropout probability:        " << DROPOUT_PROB << std::endl;
+              << "      - Context window:              " << CONTEXT_WINDOW << std::endl
+              << "      - Embedding dimension:         " << DIM << std::endl
+              << "      - FFN expansion factor:        " << FFN_EXPANSION_FACTOR << std::endl
+              << "      - Weight tying:                " << (WEIGHT_TYING ? "Active" : "Not active") << std::endl
+              << "      - Learning rate:               " << LEARNING_RATE << std::endl
+              << "      - Layer normalization epsilon: " << LN_EPSILON << std::endl
+              << "      - Dropout probability:         " << DROPOUT_PROB << std::endl;
 
 
     /* ------------------------------------
@@ -54,22 +54,32 @@ int main() {
     std::shuffle(TRAINING_FILES.begin(), TRAINING_FILES.end(), gen);
     const auto nfiles = TRAINING_FILES.size();
 
-    if (nfiles < 2) {
-        std::ostringstream err_ss;
-        err_ss << ERR_SS << "Need at least 2 training files for a train/validation split, have " << nfiles;
-        throw std::runtime_error(err_ss.str());
-        return 1;  // Not reached
+    // Use file byte count as a proxy for token count before tokenizing
+    size_t total_tokens_estimate = 0;
+
+    for (const auto &file : TRAINING_FILES) {
+        total_tokens_estimate += file_to_string(file).size();
     }
 
-    // Make sure there is at least one training file and one validation file
-    const size_t nfiles_val = std::clamp<size_t>(static_cast<size_t>(std::lround(VALIDATION_FRACTION * static_cast<double>(nfiles))), 1, nfiles - 1);
+    const size_t target_val_tokens  = static_cast<size_t>(VALIDATION_FRACTION * total_tokens_estimate);
+          size_t running_val_tokens = 0;
+
+    std::vector<std::string> files_train, files_val;
+
+    for (const auto &file : TRAINING_FILES) {
+        if (running_val_tokens < target_val_tokens) {
+            files_val.push_back(file);
+            running_val_tokens += file_to_string(file).size();
+        } else {
+            files_train.push_back(file);
+        }
+    }
+
+    const auto nfiles_val = files_val.size();
 
     std::cout << "INFO: There are " << nfiles << " files in total, of which " << nfiles - nfiles_val
               << " are reserved to training and " << nfiles_val
               << " are reserved to validating the training" << std::endl;
-
-    const std::vector<std::string> files_val(TRAINING_FILES.begin(), TRAINING_FILES.begin() + nfiles_val);
-    const std::vector<std::string> files_train(TRAINING_FILES.begin() + nfiles_val, TRAINING_FILES.end());
 
     const auto tokenizer_start = std::chrono::steady_clock::now();
 
@@ -142,13 +152,10 @@ int main() {
     /* Build vectors storing the start ids of all the training and validation
      * sequences. Each sequence is cw tokens long; training sequences overlap
      * by CONTEXT_STRIDE tokens, while validation sequences do not overlap. If
-     * the last training sequence stops short of the end of the text, add one
-     * full-CW sequence aligned with the end of the text; note that this
-     * effectively sets a smaller stride for the last sequence, but this is not
-     * a big deal and allows using the full training part of the text. The extra
-     * sequence is only added for the training part, not for the validation
-     * part: that would slightly overweight the end of the validation part of
-     * the text, which is probably harmless but wrong in principle.
+     * the last sequence stops short of the end of the text, add one full-CW
+     * sequence aligned with the end of the text; note that this effectively
+     * sets a smaller stride for the last sequence, but this is not a big deal
+     * and allows using the full text.
      * EXAMPLE: N = 20, cw = 6, stride = 6/2 = 3
      *   Training IDs:  +  +  +  +  +  +  +  +  +  +  +  +  +  +  +  +  +  +  +  +
      *   Indices:       0  1  2  3  4  5  6  7  8  9 10 11 12 13 14 15 16 17 18 19
@@ -159,7 +166,7 @@ int main() {
      *   Validation: stride = cw
      *   Total number of sequences = 4 + 1 = 5 */
     const size_t nwindows_train = (nids_train - cw)/CONTEXT_STRIDE + 1;
-    const size_t nwindows_val   = (nids_val - cw)/cw;
+    const size_t nwindows_val   = (nids_val - cw)/cw + 1;
 
     std::vector<size_t> start_ids_train(nwindows_train);
     std::vector<size_t> start_ids_val(nwindows_val);

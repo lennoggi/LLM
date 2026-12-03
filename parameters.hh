@@ -66,7 +66,7 @@ constexpr inline char BPE_END_OF_WORD = '\x1f';
  * ------------------------- */
 /* TIP: stop the training when the validation loss turns upward: overfitting
  *      starts there */
-constexpr inline size_t NEPOCHS = 10000;
+constexpr inline size_t NEPOCHS = 100;
 
 /* -----------------------------------------------------------------------------
  * Fraction of the training text reserved to model validation rather than actual
@@ -83,7 +83,7 @@ constexpr inline double VALIDATION_FRACTION = 0.1;
  * and remember at any given time. Training only sees these many tokens from the
  * training text at once.
  * -----------------------------------------------------------------------------*/
-constexpr inline size_t CONTEXT_WINDOW = 300;
+constexpr inline size_t CONTEXT_WINDOW = 100;
 
 /* ---------------------------------------------------------------------------
  * The context window shift by CONTEXT_STRIDE tokens through the training text
@@ -97,7 +97,7 @@ constexpr inline size_t CONTEXT_STRIDE = CONTEXT_WINDOW/2;
 /* -------------------------
  * Token embedding dimension
  * ------------------------- */
-constexpr inline size_t DIM = 64;
+constexpr inline size_t DIM = 32;
 
 /* ------------------------------------------------------------------------
  * Expansion factor for the two-layer feed-forward neural network with GELU
