@@ -1,26 +1,17 @@
 #ifndef PARAMETERS_HH
 #define PARAMETERS_HH
 
+#include <cstdint>
 #include <string>
 
 
-/* ----------------
- * Training dataset
- * ---------------- */
-// NOTE: not const because elements are std::shuffle'd
-inline std::vector<std::string> TRAINING_FILES {
-    //"datasets/training/TheVerdict.txt"
-    "datasets/training/Trump_speech_transcripts/trump1.txt",
-    "datasets/training/Trump_speech_transcripts/trump2.txt",
-    "datasets/training/Trump_speech_transcripts/trump3.txt",
-    "datasets/training/Trump_speech_transcripts/trump4.txt",
-    "datasets/training/Trump_speech_transcripts/trump5.txt",
-    "datasets/training/Trump_speech_transcripts/trump6.txt",
-    "datasets/training/Trump_speech_transcripts/trump7.txt",
-    "datasets/training/Trump_speech_transcripts/trump8.txt",
-    "datasets/training/Trump_speech_transcripts/trump9.txt",
-    "datasets/training/Trump_speech_transcripts/trump10.txt",
-};
+namespace params {
+
+/* -----------------------------------------------------
+ * Binary files storing the vocabulary and the token IDs
+ * ---------------------------------------------------- */
+const inline std::string    vocab_filename = "/home/nlennoggi210076/Git_repositories/LLM/codes/tokenizer/vocab.bin";
+const inline std::string id_shard_filename = "/home/nlennoggi210076/Git_repositories/LLM/codes/tokenizer/token_ids.bin";
 
 /* -----------------------------
  * Input dataset to be processed
@@ -35,81 +26,47 @@ inline std::vector<std::string> TRAINING_FILES {
 /* ------------------------------------------------
  * File storing the loss function vs training epoch
  * ------------------------------------------------ */
-const inline std::string LOSS_FILE = "loss.asc";
-
-
-/* ----------------------
- * Tokenizer
- * Choices: "WORD", "BPE"
- * --------------------- */
-// ***** DON'T TOUCH *****
-#define WORD 0
-#define BPE  1
-// ***********************
-#define TOKENIZER BPE
-
-/* ------------------------------------------------------------------
- * Maximum vocabulary size for the byte-pair encoding (BPE) tokenizer
- * ------------------------------------------------------------------ */
-constexpr inline size_t BPE_MAX_VOCAB_SIZE = 1000;
-
-/* -------------------------------------------------------------------------
- * 'end-of-word' character to be added to each word during the BPE training
- * NOTE: '\x1f' (ASCII separator) is not printable with std::cout (printing it
- *       either produces nothing or a weird character)
- * ------------------------------------------------------------------------- */
-constexpr inline char BPE_END_OF_WORD = '\x1f';
-
+const inline std::string loss_filename = "loss.asc";
 
 /* -------------------------
  * Number of training epochs
  * ------------------------- */
 /* TIP: stop the training when the validation loss turns upward: overfitting
  *      starts there */
-constexpr inline size_t NEPOCHS = 100;
-
-/* -----------------------------------------------------------------------------
- * Fraction of the training text reserved to model validation rather than actual
- * training. Must lie in (0,1), but it should ideally sit in [0.05, 0.2].
- * NOTE: can't be exactly 0 nor 1: we always need both the training and the
- *       validation subsets of the original text. Also, each subset must be
- *       larger than the context window; this is enforced at runtime, once the
- *       size of the training corpus is known.
- * -----------------------------------------------------------------------------*/
-constexpr inline double VALIDATION_FRACTION = 0.1;
+constexpr inline std::size_t nepochs = 100;
 
 /* -----------------------------------------------------------------------------
  * Context window, i.e., the number of token IDs the model can read, process,
  * and remember at any given time. Training only sees these many tokens from the
  * training text at once.
  * -----------------------------------------------------------------------------*/
-constexpr inline size_t CONTEXT_WINDOW = 100;
+constexpr inline std::size_t cw = 1000;
 
 /* ---------------------------------------------------------------------------
  * The context window shift by CONTEXT_STRIDE tokens through the training text
- * - CONTEXT_STRIDE = 1                : max quality, but also max cost
- * - CONTEXT_STRIDE = CONTEXT_WINDOW   : min quality, but also min cost
- * - CONTEXT_STRIDE = CONTEXT_WINDOW/2 : balanced choice
+ * - context_stride = 1    : max quality, but also max cost
+ * - context_stride = cw   : min quality, but also min cost
+ * - context_stride = cw/2 : balanced choice
  * --------------------------------------------------------------------------- */
-constexpr inline size_t CONTEXT_STRIDE = CONTEXT_WINDOW/2;
+constexpr inline std::size_t context_stride = cw/2;
 
 
 /* -------------------------
  * Token embedding dimension
  * ------------------------- */
-constexpr inline size_t DIM = 32;
+constexpr inline std::size_t dim = 64;
 
 /* ------------------------------------------------------------------------
  * Expansion factor for the two-layer feed-forward neural network with GELU
  * activation function used after the attention layer
  * ------------------------------------------------------------------------ */
-constexpr inline size_t FFN_EXPANSION_FACTOR = 4;
+constexpr inline std::size_t ffn_expansion_factor = 4;
 
 /* --------------------------------------------------------------------------
  * If true, the model uses the vector embedding matrix as the logits weights.
  * TODO: comment on pros and cons
  * -------------------------------------------------------------------------- */
-constexpr inline bool WEIGHT_TYING = true;
+constexpr inline bool weight_tying = true;
 
 
 /* -----------------------------------------------------------------------------
@@ -119,19 +76,19 @@ constexpr inline bool WEIGHT_TYING = true;
  * NOTE: the seed should be a uint32_t . If it's too long, it will be implicitly
  *   converted into a uint32_t; if it's a float/double, it will be truncated.
  * -----------------------------------------------------------------------------*/
-constexpr inline long long RANDOM_SEED = 123;
-//constexpr inline long long RANDOM_SEED = -1;
+constexpr inline long long random_seed = 123;
+//constexpr inline long long random_seed = -1;
 
 /* -------------------------------------------------------------
  * Learning rate regulating the strength of the gradient descent
  * ------------------------------------------------------------- */
-constexpr inline double LEARNING_RATE = 0.05;
+constexpr inline double learning_rate = 0.05;
 
 /* ----------------------------------------------------------------
  * Regularize the variance of a token embedding vector during layer
  * normalization
  * ---------------------------------------------------------------- */
-constexpr inline double LN_EPSILON = 1.e-05;
+constexpr inline double ln_epsilon = 1.e-05;
 
 /* ----------------------------------------------------------------------------
  * Probability of dropout, i.e., of randomly setting to zero some of the
@@ -141,12 +98,14 @@ constexpr inline double LN_EPSILON = 1.e-05;
  * ---------------------------------------------------------------------------- */
 //constexpr inline double DROPOUT_PROB = -1.0;
 //constexpr inline double DROPOUT_PROB = 0.1;
-constexpr inline double DROPOUT_PROB = 0.0;  // XXX: keep zero for now: backpropagation not yet implemented
+constexpr inline double dropout_prob = 0.0;  // XXX: keep zero for now: backpropagation not yet implemented
 
 
 /* ---------
  * Verbosity
  * --------- */
-constexpr inline bool VERBOSE = false;
+constexpr inline bool verbose = false;
+
+}  // namespace params
 
 #endif

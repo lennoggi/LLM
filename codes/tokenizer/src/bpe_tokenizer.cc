@@ -8,18 +8,24 @@
 #include <regex>
 #include <algorithm>
 
-#include "messages.hh"
-#include "types.hh"
 #include "functions.hh"
+#include "messages.hh"
+#include "id_types.hh"
+#include "tokenizers.hh"
+
 #include "parameters.hh"
 
+
+namespace tokenizers {
 
 /* =================================================================
  * Constructor building the token-to-ID and ID-to-token vocabularies
  * ================================================================= */
-bpe_tokenizer_t::bpe_tokenizer_t(const std::vector<std::string> &filenames,
-                                 const char   &eow,
-                                 const size_t &max_vocab_size) {
+bpe_tokenizer_t::bpe_tokenizer_t(
+    const std::vector<std::string> &filenames,
+    const char &eow,
+    const std::size_t &max_vocab_size)
+{
     /* This regex matches:
      * - `\s+`: any number of whitespaces (`\s` is shorthand for `\t\n\r\f\v`)
      * - `[A-Za-z0-9]+`: any words (uppercase or lowercase) and numbers
@@ -29,7 +35,7 @@ bpe_tokenizer_t::bpe_tokenizer_t(const std::vector<std::string> &filenames,
     /* -----------------------------------------------------------------------
      * 1. Build a lowercase word->occurences map over scanning all input files
      * ----------------------------------------------------------------------- */
-    std::unordered_map<std::string, size_t> word_counts;
+    std::unordered_map<std::string, std::size_t> word_counts;
 
     for (const auto &filename : filenames) {
         const auto &text = file_to_string(filename);
@@ -73,7 +79,7 @@ bpe_tokenizer_t::bpe_tokenizer_t(const std::vector<std::string> &filenames,
         throw std::runtime_error(err_ss.str());
     }
 
-    std::vector<std::pair<std::vector<std::string>, size_t>> words_list;
+    std::vector<std::pair<std::vector<std::string>, std::size_t>> words_list;
     words_list.reserve(word_counts.size());
 
     for (const auto &[word, count] : word_counts) {
@@ -101,7 +107,7 @@ bpe_tokenizer_t::bpe_tokenizer_t(const std::vector<std::string> &filenames,
     /* -------------------------------------------
      * 3. Build the initial token-to-ID vocabulary
      * ------------------------------------------- */
-    size_t id = 0;
+    id_types::id_t id = 0;
 
     for (const auto &[word_strvec, count] : words_list) {
         for (const auto &token : word_strvec) {
@@ -112,7 +118,7 @@ bpe_tokenizer_t::bpe_tokenizer_t(const std::vector<std::string> &filenames,
             if ((this->vocab_token2id).emplace(token, id).second) {
                 ++id;
             } else {
-                if constexpr (VERBOSE) {
+                if constexpr (params::verbose) {
                     std::cerr << WARN_SS << "Skipping repeated token '" << token
                               << "' while creating the token-to-ID vocabulary" << std::endl;
                 }
@@ -141,7 +147,7 @@ bpe_tokenizer_t::bpe_tokenizer_t(const std::vector<std::string> &filenames,
      *    reaches the maximum, user-specified, size.
      * --------------------------------------------------------------------- */
     while ((this->vocab_token2id).size() < max_vocab_size) {
-        std::unordered_map<std::string, size_t> symbolpairs_freq;
+        std::unordered_map<std::string, std::size_t> symbolpairs_freq;
 
         for (const auto &[word_strvec, count] : words_list) {
             for (auto i = decltype(word_strvec.size()){0}; i < word_strvec.size()-1; ++i) {
@@ -162,9 +168,6 @@ bpe_tokenizer_t::bpe_tokenizer_t(const std::vector<std::string> &filenames,
         if (most_common_symbolpair_freq == 1) {
             std::cerr << WARN_SS << "No other symbol merges are possible. Current vocabulary size: "
                       << (this->vocab_token2id).size() << std::endl;
-                      //<< " (maximum allowed vocabulary size: " << max_vocab_size
-                      //<< ") because no other merges are possible" << std::endl
-                      //<< "*****************************" << std::endl;
             break;
         } else {
             // Update the words list for the next iteration
@@ -187,7 +190,7 @@ bpe_tokenizer_t::bpe_tokenizer_t(const std::vector<std::string> &filenames,
         if ((this->vocab_token2id).emplace(most_common_symbolpair, id).second) {
             ++id;
         } else {
-            if constexpr (VERBOSE) {
+            if constexpr (params::verbose) {
                 std::cerr << WARN_SS << "Skipping repeated token '" << most_common_symbolpair 
                           << "' while creating the token-to-ID vocabulary" << std::endl;
             }
@@ -240,7 +243,7 @@ bpe_tokenizer_t::bpe_tokenizer_t(const std::vector<std::string> &filenames,
  * Encode method using the token-to-ID vocabulary to convert an input text into
  * the corresponding set of token IDs
  * ============================================================================ */
-std::vector<size_t> bpe_tokenizer_t::encode(const std::vector<std::string> &filenames) {
+std::vector<id_types::id_t> bpe_tokenizer_t::encode(const std::vector<std::string> &filenames) {
     /* This regex matches:
      * - `\s+`: any number of whitespaces (`\s` is shorthand for `\t\n\r\f\v`)
      * - `[A-Za-z0-9]+`: any words (uppercase or lowercase) and numbers
@@ -259,9 +262,9 @@ std::vector<size_t> bpe_tokenizer_t::encode(const std::vector<std::string> &file
         if (text.find(eow) != std::string::npos) {
             std::ostringstream err_ss;
             err_ss << ERR_SS << "Found end-of-word marker '" << eow
-                   << "' in the text. Please change the end-of-word marker to something not occurring in the training text (e.g., the ASCII separator '\x1f').";
+                   << "' in the text. Please change the end-of-word marker to something not occurring in the training text (e.g., the ASCII separator '\\x1f').";
             throw std::runtime_error(err_ss.str());
-            return std::vector<size_t>();  // Not reached
+            return std::vector<id_types::id_t>();  // Not reached
         }
 
         std::sregex_token_iterator words_it(text.begin(), text.end(), word_re);
@@ -326,7 +329,7 @@ std::vector<size_t> bpe_tokenizer_t::encode(const std::vector<std::string> &file
         std::ostringstream err_ss;
         err_ss << ERR_SS << "Need at least one word in the text";
         throw std::runtime_error(err_ss.str());
-        return std::vector<size_t>();  // Not reached
+        return std::vector<id_types::id_t>();  // Not reached
     }
 
     for (auto &word_strvec : words_list) {
@@ -343,7 +346,7 @@ std::vector<size_t> bpe_tokenizer_t::encode(const std::vector<std::string> &file
                     i_symbolpair_replace = i;
                       symbolpair_replace = symbol_pair;
                 } catch (const std::exception &e) {
-                    if constexpr (VERBOSE) {
+                    if constexpr (params::verbose) {
                         std::cerr << WARN_SS << "Skipping unknown symbol pair '" << symbol_pair
                                   << "' while encoding the text (exception: \"" << e.what() << "\")" << std::endl;
                     }
@@ -356,7 +359,7 @@ std::vector<size_t> bpe_tokenizer_t::encode(const std::vector<std::string> &file
                 word_strvec.erase(word_strvec.begin() + i_symbolpair_replace + 1);
             } else {
                 symbol_merges_possible = false;
-                if constexpr (VERBOSE) {
+                if constexpr (params::verbose) {
                     std::cerr << WARN_SS << "No tokens found for this word in the token-to-ID vocabulary (this may just mean all tokens from the vocabulary have been merged into compound tokens)" << std::endl;
                 }
             }
@@ -368,13 +371,13 @@ std::vector<size_t> bpe_tokenizer_t::encode(const std::vector<std::string> &file
      * 3. Tokenize the text
      * -------------------- */
     // Get the number of tokens in the input text
-    size_t ntokens = 0;
+    std::size_t ntokens = 0;
     for (const auto &word_strvec : words_list) {
         ntokens += word_strvec.size();
     }
 
-    std::vector<size_t> tokenIDs(ntokens);
-    size_t m = 0;
+    std::vector<id_types::id_t> tokenIDs(ntokens);
+    std::size_t m = 0;
 
     for (const auto &word_strvec : words_list) {
         for (const auto &token : word_strvec) {
@@ -386,8 +389,10 @@ std::vector<size_t> bpe_tokenizer_t::encode(const std::vector<std::string> &file
                 tokenIDs[m] = (this->vocab_token2id).at(token);
             } catch (const std::exception &e) {
                 tokenIDs[m] = (this->unk).second;
-                std::cerr << WARN_SS << "Unknown token '" << token << "': setting ID to 'unknown' token ID "
-                          << (this->unk).second << " (exception: \"" << e.what() << "\")" << std::endl;
+                if constexpr (params::verbose) {
+                    std::cerr << WARN_SS << "Unknown token '" << token << "': setting ID to 'unknown' token ID "
+                              << (this->unk).second << " (exception: \"" << e.what() << "\")" << std::endl;
+                }
             }
 
             ++m;
@@ -403,7 +408,7 @@ std::vector<size_t> bpe_tokenizer_t::encode(const std::vector<std::string> &file
  * Decode method using the ID-to-token vocabulary to convert a set of input
  * token IDs into the corresponding text tokens
  * ========================================================================= */
-std::string bpe_tokenizer_t::decode(const std::vector<size_t> &ids) {
+std::string bpe_tokenizer_t::decode(const std::vector<id_types::id_t> &ids) {
     std::ostringstream decoded_text_ss;
 
     for (const auto &id : ids) {
@@ -422,3 +427,5 @@ std::string bpe_tokenizer_t::decode(const std::vector<size_t> &ids) {
 
     return decoded_text_ss.str();
 }
+
+}  // namespace tokenizers

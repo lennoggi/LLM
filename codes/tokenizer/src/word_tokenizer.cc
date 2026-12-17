@@ -6,23 +6,29 @@
 #include <regex>
 #include <algorithm>
 
-#include "messages.hh"
-#include "types.hh"
 #include "functions.hh"
+#include "messages.hh"
+#include "id_types.hh"
+#include "tokenizers.hh"
+
 #include "parameters.hh"
 
 
+namespace tokenizers {
+
 /* =================================================================
- * Constructor building the token-ti-ID and ID-to-token vocabularies
+ * Constructor building the token-to-ID and ID-to-token vocabularies
  * ================================================================= */
-word_tokenizer_t::word_tokenizer_t(const std::vector<std::string> &filenames) {
+word_tokenizer_t::word_tokenizer_t(const std::vector<std::string> &filenames,
+                                   const std::size_t &max_vocab_size) {
     /* This regex matches:
      * - `\s+`: any number of whitespaces (`\s` is shorthand for `\t\n\r\f\v`)
      * - `[A-Za-z0-9]+`: any words (uppercase or lowercase) and numbers
      * - `[^\sA-Za-z0-9]+`: anything not captured above (e.g., punctuation) */
     const std::regex token_re(R"(\s+|[A-Za-z0-9]+|[^\sA-Za-z0-9]+)");
 
-    size_t id = 0;
+    id_types::id_t id = 0;
+    std::unordered_map<std::string, std::size_t> token_freq_map;
 
     for (const auto &filename : filenames) {
         const auto &text = file_to_string(filename);
@@ -41,20 +47,38 @@ word_tokenizer_t::word_tokenizer_t(const std::vector<std::string> &filenames) {
                       }
                      );
 
-            /* Try inserting the token into the token-to-ID vocabulary (O(1) for
-             * token lookup in tokenizer_t::encode()); this will only succeed if
-             * the token is not in the vocabulary yet, since the tokens are the
-             * keys in the map and keys are unique */
-            if ((this->vocab_token2id).emplace(token, id).second) {
-                ++id;
-            } else {
-                if constexpr (VERBOSE) {
-                    std::cerr << WARN_SS << "Skipping repeated token '" << token
-                              << "' while creating the token-to-ID vocabulary" << std::endl;
-                }
-            }
-
+            ++token_freq_map[token];
             ++tokens_it;
+        }
+    }
+
+    // Order the tokens (words) by their occurrence frequency
+    std::vector<std::pair<std::string, std::size_t>> token_freq_map_ranked(token_freq_map.begin(), token_freq_map.end());
+
+    std::sort(token_freq_map_ranked.begin(), token_freq_map_ranked.end(),
+              [](const auto &a, const auto &b) {
+                  if (a.second != b.second) {
+                      return (a.second > b.second); // Sort by higher frequency first
+                  } else {
+                      return (a.first < b.first);   // If frequencies coincide, sort tokens (words) alphabetically
+                  }
+              });
+
+    // Only keep the first `max_vocab_size` most frequent tokens (words)
+    const auto vocab_size = std::min(max_vocab_size, token_freq_map_ranked.size());
+
+    /* Try inserting the token into the token-to-ID vocabulary (O(1) for
+     * token lookup in tokenizer_t::encode()); this will only succeed if
+     * the token is not in the vocabulary yet, since the tokens are the
+     * keys in the map and keys are unique */
+    for (auto i = decltype(vocab_size){0}; i < vocab_size; ++i) {
+        if ((this->vocab_token2id).emplace(token_freq_map_ranked[i].first, id).second) {
+            ++id;
+        } else {
+            if constexpr (params::verbose) {
+                std::cerr << WARN_SS << "Skipping repeated token '" << token_freq_map_ranked[i].first
+                          << "' while creating the token-to-ID vocabulary" << std::endl;
+            }
         }
     }
 
@@ -99,14 +123,14 @@ word_tokenizer_t::word_tokenizer_t(const std::vector<std::string> &filenames) {
  * Encode method using the token-to-ID vocabulary to convert an input text into
  * the corresponding set of token IDs
  * ============================================================================ */
-std::vector<size_t> word_tokenizer_t::encode(const std::vector<std::string> &filenames) {
+std::vector<id_types::id_t> word_tokenizer_t::encode(const std::vector<std::string> &filenames) {
     /* This regex matches:
      * - `\s+`: any number of whitespaces (`\s` is shorthand for `\t\n\r\f\v`)
      * - `[A-Za-z0-9]+`: any words (uppercase or lowercase) and numbers
      * - `[^\sA-Za-z0-9]+`: anything not captured above (e.g., punctuation) */
     std::regex token_re(R"(\s+|[A-Za-z0-9]+|[^\sA-Za-z0-9]+)");
 
-    std::vector<size_t> tokenIDs;
+    std::vector<id_types::id_t> tokenIDs;
 
     for (const auto &filename : filenames) {
         const auto &text = file_to_string(filename);
@@ -114,9 +138,9 @@ std::vector<size_t> word_tokenizer_t::encode(const std::vector<std::string> &fil
         std::sregex_token_iterator tokens_it(text.begin(), text.end(), token_re);
         std::sregex_token_iterator end;
 
-        const auto nmatches = static_cast<size_t>(std::distance(tokens_it, end));
+        const auto nmatches = static_cast<std::size_t>(std::distance(tokens_it, end));
         tokenIDs.resize(tokenIDs.size() + nmatches + 1);
-        size_t m = 0;
+        std::size_t m = 0;
 
         for (std::sregex_token_iterator it(text.begin(), text.end(), token_re); it != end; ++it, ++m) {
             /* Make all tokens lowercase to avoid duplicating them if the same
@@ -139,8 +163,10 @@ std::vector<size_t> word_tokenizer_t::encode(const std::vector<std::string> &fil
                 tokenIDs[m] = (this->vocab_token2id).at(token);
             } catch (const std::exception &e) {
                 tokenIDs[m] = (this->unk).second;
-                std::cerr << WARN_SS << "Unknown token '" << token << "': setting ID to 'unknown' token ID "
-                          << (this->unk).second << " (exception: \"" << e.what() << "\")" << std::endl;
+                if constexpr (params::verbose) {
+                    std::cerr << WARN_SS << "Unknown token '" << token << "': setting ID to 'unknown' token ID "
+                              << (this->unk).second << " (exception: \"" << e.what() << "\")" << std::endl;
+                }
             }
         }
 
@@ -158,7 +184,7 @@ std::vector<size_t> word_tokenizer_t::encode(const std::vector<std::string> &fil
  * Decode method using the ID-to-token vocabulary to convert a set of input
  * token IDs into the corresponding text tokens
  * ========================================================================= */
-std::string word_tokenizer_t::decode(const std::vector<size_t> &ids) {
+std::string word_tokenizer_t::decode(const std::vector<id_types::id_t> &ids) {
     std::ostringstream decoded_text_ss;
 
     for (const auto &id : ids) {
@@ -177,3 +203,5 @@ std::string word_tokenizer_t::decode(const std::vector<size_t> &ids) {
 
     return decoded_text_ss.str();
 }
+
+}  // namespace tokenizers
