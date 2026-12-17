@@ -15,5 +15,7 @@ jobs:
               run:  |-
                     sudo apt update
                     sudo apt install -y libopenblas-dev liblapack-dev
-            - name: Compile and run the code
-              run:  ./build_and_run.sh
+            - name: Compile and run the tokenizer
+              run:  cd codes/tokenizer && ./build_and_run.sh && cd -
+            - name: Compile and run the transformer
+              run:  cd codes/transformer && ./build_and_run.sh && cd -
