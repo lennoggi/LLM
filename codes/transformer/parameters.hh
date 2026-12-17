@@ -10,8 +10,8 @@ namespace params {
 /* -----------------------------------------------------
  * Binary files storing the vocabulary and the token IDs
  * ---------------------------------------------------- */
-const inline std::string    vocab_filename = "/home/nlennoggi210076/Git_repositories/LLM/codes/tokenizer/vocab.bin";
-const inline std::string id_shard_filename = "/home/nlennoggi210076/Git_repositories/LLM/codes/tokenizer/token_ids.bin";
+const inline std::string    vocab_filename = "../tokenizer/vocab.bin";
+const inline std::string id_shard_filename = "../tokenizer/token_ids.bin";
 
 /* -----------------------------
  * Input dataset to be processed
