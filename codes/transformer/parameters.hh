@@ -33,7 +33,7 @@ const inline std::string loss_filename = "loss.asc";
  * ------------------------- */
 /* TIP: stop the training when the validation loss turns upward: overfitting
  *      starts there */
-constexpr inline std::size_t nepochs = 100;
+constexpr inline std::size_t nepochs = 10;
 
 /* -----------------------------------------------------------------------------
  * Context window, i.e., the number of token IDs the model can read, process,
