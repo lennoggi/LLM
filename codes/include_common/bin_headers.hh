@@ -24,6 +24,19 @@ struct id_shard_header_t {
     std::uint64_t id_count_val;
 };
 
+struct weights_header_t {
+    char magic[8];
+    std::uint64_t signature;
+    std::uint64_t cw;
+    std::uint64_t dim;
+    std::uint64_t ffn_expansion_factor;
+    std::uint8_t  weight_tying;
+    std::int64_t  random_seed;
+    double        learning_rate;
+    double        ln_epsilon;
+    double        dropout_prob;
+};
+
 }  // namespace bin_headers
 
 

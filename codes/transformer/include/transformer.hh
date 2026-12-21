@@ -2,6 +2,7 @@
 #define TRANSFORMER_HH
 
 #include <cstdint>
+#include <cstddef>
 #include <vector>
 #include <string>
 #include <random>
@@ -23,7 +24,11 @@ class transformer_t {
         double backward(const std::vector<T> &ids,
                         const T &start_id_train);
 
-        // Logits are accessed by main()
+        // Method to dump weights to file
+        void dump_weights(const std::size_t   epoch,
+                          const std::uint64_t signature);
+
+        // Logits are accessed by train()
         std::vector<double> logits;
 
     private:

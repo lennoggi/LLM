@@ -1,16 +1,24 @@
 /* ========================================
  * Model (transformer) class implementation
  * ======================================== */
+#include <cstddef>
 #include <cstdint>
+#include <cstring>
 #include <cassert>
 #include <cmath>
 #include <vector>
+#include <string>
+#include <fstream>
+#include <sstream>
 #include <iostream>
+#include <iomanip>
 #include <random>
 #include <algorithm>
+#include <functional>
 
 #include <cblas.h>
 
+#include "bin_headers.hh"
 #include "functions.hh"
 #include "transformer.hh"
 
@@ -206,7 +214,7 @@ transformer_t::transformer_t(
 
 
 /* ========================================
- * Forward step: turn token IDs into logits
+ * Forward pass: turn token IDs into logits
  * ======================================== */
 template<typename T>
 void transformer_t::forward(
@@ -459,6 +467,21 @@ void transformer_t::forward(
 
     return;
 }
+
+
+template
+void transformer_t::forward<std::uint8_t> (const std::vector<std::uint8_t> &ids,
+                                           const std::uint8_t &start_id_train);
+template
+void transformer_t::forward<std::uint16_t>(const std::vector<std::uint16_t> &ids,
+                                           const std::uint16_t &start_id_train);
+template
+void transformer_t::forward<std::uint32_t>(const std::vector<std::uint32_t> &ids,
+                                           const std::uint32_t &start_id_train);
+template
+void transformer_t::forward<std::uint64_t>(const std::vector<std::uint64_t> &ids,
+                                           const std::uint64_t &start_id_train);
+
 
 
 
@@ -955,19 +978,6 @@ double transformer_t::backward(
 
 
 template
-void transformer_t::forward<std::uint8_t> (const std::vector<std::uint8_t> &ids,
-                                           const std::uint8_t &start_id_train);
-template
-void transformer_t::forward<std::uint16_t>(const std::vector<std::uint16_t> &ids,
-                                           const std::uint16_t &start_id_train);
-template
-void transformer_t::forward<std::uint32_t>(const std::vector<std::uint32_t> &ids,
-                                           const std::uint32_t &start_id_train);
-template
-void transformer_t::forward<std::uint64_t>(const std::vector<std::uint64_t> &ids,
-                                           const std::uint64_t &start_id_train);
-
-template
 double transformer_t::backward<std::uint8_t> (const std::vector<std::uint8_t> &ids,
                                               const std::uint8_t &start_id_train);
 template
@@ -979,3 +989,60 @@ double transformer_t::backward<std::uint32_t>(const std::vector<std::uint32_t> &
 template
 double transformer_t::backward<std::uint64_t>(const std::vector<std::uint64_t> &ids,
                                               const std::uint64_t &start_id_train);
+
+
+
+
+/* =====================================================
+ * Routine to write the model's weights to a binary file
+ * ===================================================== */
+void transformer_t::dump_weights(const std::size_t   epoch,
+                                 const std::uint64_t signature) {
+    bin_headers::weights_header_t weights_header;
+
+    std::memcpy(weights_header.magic, "TFWGTV01", 8);  // "TransFormer WeiGhTs Version 01"
+    weights_header.signature            = signature;
+    weights_header.cw                   = params::cw;
+    weights_header.dim                  = params::dim;
+    weights_header.ffn_expansion_factor = params::ffn_expansion_factor;
+    weights_header.weight_tying         = params::weight_tying ? 1 : 0;
+    weights_header.random_seed          = params::random_seed;
+    weights_header.learning_rate        = params::learning_rate;
+    weights_header.ln_epsilon           = params::ln_epsilon;
+    weights_header.dropout_prob         = params::dropout_prob;
+
+    std::ostringstream weights_filename_ss;
+    weights_filename_ss << params::weights_filename_prefix
+        << "_" << std::setw(4) << std::setfill('0') << epoch << ".bin";
+ 
+    std::ofstream weights_file(weights_filename_ss.str(), std::ios::binary);
+ 
+    if (not weights_file.is_open()) {
+        std::string err_str = "Failed to open file '";
+        err_str += weights_filename_ss.str();
+        err_str += "' for writing";
+        throw std::runtime_error(err_str);
+        return;  // Not reached
+    }
+
+    weights_file.write(reinterpret_cast<const char *>(&weights_header), sizeof(weights_header));
+
+    std::vector<std::reference_wrapper<const std::vector<double>>> weights_vecs_refs = {
+        std::cref(vocab_embeddings), std::cref(pos_embeddings),
+        std::cref(scale1), std::cref(scale2), std::cref(scale3),
+        std::cref(shift1), std::cref(shift2), std::cref(shift3),
+        std::cref(Wq),     std::cref(Wk),     std::cref(Wv),
+        std::cref(ffn_W1),   std::cref(ffn_W2),
+        std::cref(ffn_b1),   std::cref(ffn_b2),
+        std::cref(logits_W), std::cref(logits_b),
+    };
+
+    for (const auto &ref : weights_vecs_refs) {
+        const auto    &vec = ref.get();
+        const uint64_t len = static_cast<uint64_t>(vec.size());
+        weights_file.write(reinterpret_cast<const char*>(&len), sizeof(len));
+        weights_file.write(reinterpret_cast<const char*>(vec.data()), len*sizeof(double));
+    }
+
+    return;
+}

@@ -17,9 +17,10 @@
 
 template<typename T>
 void train(std::ifstream &id_shard_file,
-           const std::uint64_t &nv,
-           const std::uint64_t &id_count_train,
-           const std::uint64_t &id_count_val) {
+           const std::uint64_t nv,
+           const std::uint64_t id_count_train,
+           const std::uint64_t id_count_val,
+           const std::uint64_t signature) {
     /* ----------------------------
      * Read the token IDs from file
      * ---------------------------- */
@@ -173,6 +174,15 @@ void train(std::ifstream &id_shard_file,
         loss_val /= static_cast<double>((params::cw-1)*start_ids_val.size());
         loss_file << epoch << "\t" << loss_train << "\t" << loss_val << std::endl;
 
+        if (epoch % params::dump_weights_every_epochs == 0) {
+            model.dump_weights(epoch, signature);
+            if constexpr (params::verbose) {
+                std::cout << "INFO: Training epoch " << epoch << ": Weights file '"
+                          << params::weights_filename_prefix << "_" << epoch
+                          << ".bin' written to disk" << std::endl;
+            }
+        }
+
         if constexpr (params::verbose) {
             std::cout << "INFO: Training epoch " << epoch << " completed" << std::endl;
         }
@@ -191,21 +201,25 @@ void train(std::ifstream &id_shard_file,
 
 template
 void train<std::uint8_t> (std::ifstream &id_shard_file,
-                          const std::uint64_t &nv,
-                          const std::uint64_t &id_count_train,
-                          const std::uint64_t &id_count_val);
+                          const std::uint64_t nv,
+                          const std::uint64_t id_count_train,
+                          const std::uint64_t id_count_val,
+                          const std::uint64_t signature);
 template
 void train<std::uint16_t>(std::ifstream &id_shard_file,
-                          const std::uint64_t &nv,
-                          const std::uint64_t &id_count_train,
-                          const std::uint64_t &id_count_val);
+                          const std::uint64_t nv,
+                          const std::uint64_t id_count_train,
+                          const std::uint64_t id_count_val,
+                          const std::uint64_t signature);
 template
 void train<std::uint32_t>(std::ifstream &id_shard_file,
-                          const std::uint64_t &nv,
-                          const std::uint64_t &id_count_train,
-                          const std::uint64_t &id_count_val);
+                          const std::uint64_t nv,
+                          const std::uint64_t id_count_train,
+                          const std::uint64_t id_count_val,
+                          const std::uint64_t signature);
 template
 void train<std::uint64_t>(std::ifstream &id_shard_file,
-                          const std::uint64_t &nv,
-                          const std::uint64_t &id_count_train,
-                          const std::uint64_t &id_count_val);
+                          const std::uint64_t nv,
+                          const std::uint64_t id_count_train,
+                          const std::uint64_t id_count_val,
+                          const std::uint64_t signature);

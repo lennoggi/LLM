@@ -9,30 +9,35 @@
 
 template<typename T>
 void train(std::ifstream &id_shard_file,
-           const std::uint64_t &nv,
-           const std::uint64_t &id_count_train,
-           const std::uint64_t &id_count_val);
+           const std::uint64_t nv,
+           const std::uint64_t id_count_train,
+           const std::uint64_t id_count_val,
+           const std::uint64_t signature);
 
 extern template
 void train<std::uint8_t> (std::ifstream &id_shard_file,
-                          const std::uint64_t &nv,
-                          const std::uint64_t &id_count_train,
-                          const std::uint64_t &id_count_val);
+                          const std::uint64_t nv,
+                          const std::uint64_t id_count_train,
+                          const std::uint64_t id_count_val,
+                          const std::uint64_t signature);
 extern template
 void train<std::uint16_t>(std::ifstream &id_shard_file,
-                          const std::uint64_t &nv,
-                          const std::uint64_t &id_count_train,
-                          const std::uint64_t &id_count_val);
+                          const std::uint64_t nv,
+                          const std::uint64_t id_count_train,
+                          const std::uint64_t id_count_val,
+                          const std::uint64_t signature);
 extern template
 void train<std::uint32_t>(std::ifstream &id_shard_file,
-                          const std::uint64_t &nv,
-                          const std::uint64_t &id_count_train,
-                          const std::uint64_t &id_count_val);
+                          const std::uint64_t nv,
+                          const std::uint64_t id_count_train,
+                          const std::uint64_t id_count_val,
+                          const std::uint64_t signature);
 extern template
 void train<std::uint64_t>(std::ifstream &id_shard_file,
-                          const std::uint64_t &nv,
-                          const std::uint64_t &id_count_train,
-                          const std::uint64_t &id_count_val);
+                          const std::uint64_t nv,
+                          const std::uint64_t id_count_train,
+                          const std::uint64_t id_count_val,
+                          const std::uint64_t signature);
 
 
 void GELU_approx(std::vector<double> &vec,

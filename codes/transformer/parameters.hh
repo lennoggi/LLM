@@ -1,15 +1,19 @@
 #ifndef PARAMETERS_HH
 #define PARAMETERS_HH
 
-#include <cstdint>
+#include <cstddef>
 #include <string>
 
 
 namespace params {
 
+/* ==============
+ * I/O parameters
+ * ============== */
+
 /* -----------------------------------------------------
  * Binary files storing the vocabulary and the token IDs
- * ---------------------------------------------------- */
+ * ----------------------------------------------------- */
 const inline std::string    vocab_filename = "../tokenizer/vocab.bin";
 const inline std::string id_shard_filename = "../tokenizer/token_ids.bin";
 
@@ -23,10 +27,34 @@ const inline std::string id_shard_filename = "../tokenizer/token_ids.bin";
 //const inline std::string INPUT_FILE = "datasets/input/Trump.txt";
 //const inline std::string INPUT_FILE = "datasets/input/SentenceCompletion.txt";
 
-/* ------------------------------------------------
- * File storing the loss function vs training epoch
- * ------------------------------------------------ */
+/* -----------------------------------------------------
+ * Text file storing the loss function vs training epoch
+ * ----------------------------------------------------- */
 const inline std::string loss_filename = "loss.asc";
+
+/* -------------------------------------------------------------------------
+ * Prefix of the binary file(s) where the model dumps its weights at each
+ * requested epoch (see `dump_weights_every_epochs` below)
+ * EXAMPLE: If the prefix is "weights", then weights will be dumped to files
+ *          named "weights_0001.bin", "weights_0002.bin", etc.
+ * ------------------------------------------------------------------------- */
+const inline std::string weights_filename_prefix = "weights";
+
+/* -----------------------
+ * Weight output frequency
+ * ----------------------- */
+const inline std::size_t dump_weights_every_epochs = 5;
+
+/* ---------
+ * Verbosity
+ * --------- */
+constexpr inline bool verbose = true;
+
+
+
+/* =======================================
+ * Model parameters and related quantities
+ * ======================================= */
 
 /* -------------------------
  * Number of training epochs
@@ -100,12 +128,6 @@ constexpr inline double ln_epsilon = 1.e-05;
 //constexpr inline double DROPOUT_PROB = 0.1;
 constexpr inline double dropout_prob = 0.0;  // XXX: keep zero for now: backpropagation not yet implemented
 
-
-/* ---------
- * Verbosity
- * --------- */
-constexpr inline bool verbose = false;
-
 }  // namespace params
 
-#endif
+#endif  // PARAMETERS_HH
