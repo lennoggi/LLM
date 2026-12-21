@@ -136,7 +136,7 @@ void train(std::ifstream &id_shard_file,
     const double loss_norm_fac_epoch = 1.0/static_cast<double>((params::cw-1)*start_ids_train.size());  // Only used to log the loss
     const auto   training_start      = std::chrono::steady_clock::now();
 
-    for (auto epoch = decltype(params::nepochs){0}; epoch < params::nepochs; ++epoch) {
+    for (auto epoch = decltype(params::nepochs){1}; epoch <= params::nepochs; ++epoch) {
         /* Randomly shuffle the training sequences to improve the generalization
          * capabilities of the model */
         std::shuffle(start_ids_train.begin(), start_ids_train.end(), gen);
