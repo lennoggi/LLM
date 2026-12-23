@@ -74,23 +74,23 @@ void train(std::ifstream &id_shard_file,
     const std::size_t nwindows_train = (id_count_train - params::cw)/params::context_stride + 1;
     const std::size_t nwindows_val   = (id_count_val - params::cw)/params::cw + 1;
 
-    std::vector<T> start_ids_train(nwindows_train);
-    std::vector<T> start_ids_val(nwindows_val);
+    std::vector<std::size_t> start_indices_train(nwindows_train);
+    std::vector<std::size_t> start_indices_val(nwindows_val);
 
-    for (size_t w = 0; w < nwindows_train; ++w) {
-        start_ids_train[w] = w*params::context_stride;
+    for (std::size_t w = 0; w < nwindows_train; ++w) {
+        start_indices_train[w] = w*params::context_stride;
     }
 
-    for (size_t w = 0; w < nwindows_val; ++w) {
-        start_ids_val[w] = w*params::cw;
+    for (std::size_t w = 0; w < nwindows_val; ++w) {
+        start_indices_val[w] = w*params::cw;
     }
 
-    if (start_ids_train.back() + params::cw < id_count_train) {
-        start_ids_train.push_back(id_count_train - params::cw);
+    if (start_indices_train.back() + params::cw < id_count_train) {
+        start_indices_train.push_back(id_count_train - params::cw);
     }
 
-    if (start_ids_val.back() + params::cw < id_count_val) {
-        start_ids_val.push_back(id_count_val - params::cw);
+    if (start_indices_val.back() + params::cw < id_count_val) {
+        start_indices_val.push_back(id_count_val - params::cw);
     }
 
 
@@ -133,19 +133,19 @@ void train(std::ifstream &id_shard_file,
     /* -------------
      * Training loop
      * ------------- */
-    const double loss_norm_fac_epoch = 1.0/static_cast<double>((params::cw-1)*start_ids_train.size());  // Only used to log the loss
+    const double loss_norm_fac_epoch = 1.0/static_cast<double>((params::cw-1)*start_indices_train.size());  // Only used to log the loss
     const auto   training_start      = std::chrono::steady_clock::now();
 
-    for (auto epoch = decltype(params::nepochs){1}; epoch <= params::nepochs; ++epoch) {
+    for (auto epoch = decltype(params::nepochs){0}; epoch < params::nepochs; ++epoch) {
         /* Randomly shuffle the training sequences to improve the generalization
          * capabilities of the model */
-        std::shuffle(start_ids_train.begin(), start_ids_train.end(), gen);
+        std::shuffle(start_indices_train.begin(), start_indices_train.end(), gen);
 
         double loss_train = 0.0;
         double loss_val   = 0.0;
 
         // Calculate the training loss and update the model's parameters
-        for (const auto &start_id_train : start_ids_train) {
+        for (const auto &start_id_train : start_indices_train) {
             model.forward<T>(ids_train, start_id_train);
             const double sequence_loss_train = model.backward<T>(ids_train, start_id_train);
             loss_train += sequence_loss_train;
@@ -154,7 +154,7 @@ void train(std::ifstream &id_shard_file,
         loss_train *= loss_norm_fac_epoch;
 
         // Calculate the validation loss
-        for (const auto &start_id_val : start_ids_val) {
+        for (const auto &start_id_val : start_indices_val) {
             model.forward<T>(ids_val, start_id_val);
 
             for (size_t m = 0; m < params::cw - 1; ++m) {
@@ -171,7 +171,7 @@ void train(std::ifstream &id_shard_file,
             }
         }
 
-        loss_val /= static_cast<double>((params::cw-1)*start_ids_val.size());
+        loss_val /= static_cast<double>((params::cw-1)*start_indices_val.size());
         loss_file << epoch << "\t" << loss_train << "\t" << loss_val << std::endl;
 
         if (epoch % params::dump_weights_every_epochs == 0) {
